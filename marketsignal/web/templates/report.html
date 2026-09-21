@@ -98,15 +98,25 @@
   {% if outcomes %}
   <div class="outcomes-box">
     <h3>How past signals performed</h3>
-    <table>
-      <thead><tr><th>Signal date</th><th>Signal was</th><th>Since then</th><th>Price move</th></tr></thead>
-      <tbody>
+    {# metric-table: reflows to one card per row under 560px, see style.css.
+       The ARIA roles are redundant at desktop width and load-bearing once
+       the cells become blocks; data-label supplies each line's label. #}
+    <table class="metric-table" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Signal date</th>
+          <th scope="col" role="columnheader">Signal was</th>
+          <th scope="col" role="columnheader">Since then</th>
+          <th scope="col" role="columnheader">Price move</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
         {% for o in outcomes %}
-        <tr>
-          <td>{{ o.as_of }}</td>
-          <td>{{ "%.2f"|format(o.overall_score) if o.overall_score is not none else "n/a" }} ({{ o.tier_at_signal }})</td>
-          <td>{{ o.horizon_label }} ({{ o.days_elapsed }} days)</td>
-          <td class="{{ 'outcome-up' if o.pct_change > 0 else 'outcome-down' if o.pct_change < 0 else '' }}">
+        <tr role="row">
+          <td role="cell">{{ o.as_of }}</td>
+          <td role="cell" data-label="Signal was">{{ "%.2f"|format(o.overall_score) if o.overall_score is not none else "n/a" }} ({{ o.tier_at_signal }})</td>
+          <td role="cell" data-label="Since then">{{ o.horizon_label }} ({{ o.days_elapsed }} days)</td>
+          <td role="cell" data-label="Price move" class="{{ 'outcome-up' if o.pct_change > 0 else 'outcome-down' if o.pct_change < 0 else '' }}">
             {{ "%+.1f"|format(o.pct_change * 100) }}%
           </td>
         </tr>
@@ -151,18 +161,24 @@
   {% endif %}
 
   <h3>Category scores {{ macros.info_tip(score_scale_explanation, "learn-scale") }}</h3>
-  <table>
-    <thead><tr><th>Category</th><th>Score</th><th>Signal</th></tr></thead>
-    <tbody>
+  <table class="metric-table" role="table">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">Category</th>
+        <th scope="col" role="columnheader">Score</th>
+        <th scope="col" role="columnheader">Signal</th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
       {% for category in result.category_scores %}
-      <tr>
-        <td>{{ category.name }}{% if category_explanation(category.id) %}{{ macros.info_tip(category_explanation(category.id), concept_anchor(category.id)) }}{% endif %}</td>
+      <tr role="row">
+        <td role="cell">{{ category.name }}{% if category_explanation(category.id) %}{{ macros.info_tip(category_explanation(category.id), concept_anchor(category.id)) }}{% endif %}</td>
         {% if category.score is not none %}
-        <td>{{ "%.2f"|format(category.score) }}</td>
-        <td>{{ tier_for_score(category.score) }}</td>
+        <td role="cell" data-label="Score">{{ "%.2f"|format(category.score) }}</td>
+        <td role="cell" data-label="Signal">{{ tier_for_score(category.score) }}</td>
         {% else %}
-        <td>n/a</td>
-        <td>No data available</td>
+        <td role="cell" data-label="Score">n/a</td>
+        <td role="cell" data-label="Signal">No data available</td>
         {% endif %}
       </tr>
       {% endfor %}
@@ -172,14 +188,20 @@
   <h3>Metric detail</h3>
   {% for category in result.category_scores %}
   <h4>{{ category.name }}{% if category_explanation(category.id) %}{{ macros.info_tip(category_explanation(category.id), concept_anchor(category.id)) }}{% endif %}</h4>
-  <table>
-    <thead><tr><th>Metric</th><th>Value</th><th>Signal</th></tr></thead>
-    <tbody>
+  <table class="metric-table" role="table">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">Metric</th>
+        <th scope="col" role="columnheader">Value</th>
+        <th scope="col" role="columnheader">Signal</th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
       {% for metric in category.metric_scores %}
-      <tr>
-        <td>{{ metric.label }}{% if metric_explanation(metric.key) %}{{ macros.info_tip(metric_explanation(metric.key), concept_anchor(metric.key)) }}{% endif %}</td>
-        <td>{{ format_value(metric.key, metric.value) }}</td>
-        <td>{% if metric.score is not none %}{{ signal_levels[metric.score] }}{% else %}n/a{% endif %}</td>
+      <tr role="row">
+        <td role="cell">{{ metric.label }}{% if metric_explanation(metric.key) %}{{ macros.info_tip(metric_explanation(metric.key), concept_anchor(metric.key)) }}{% endif %}</td>
+        <td role="cell" data-label="Value">{{ format_value(metric.key, metric.value) }}</td>
+        <td role="cell" data-label="Signal">{% if metric.score is not none %}{{ signal_levels[metric.score] }}{% else %}n/a{% endif %}</td>
       </tr>
       {% endfor %}
     </tbody>

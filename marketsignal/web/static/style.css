@@ -877,6 +877,106 @@ dl.meta dd { margin: 0; }
   .hero-search-btn { width: 100%; }
 }
 
+/* ---------- report tables on a phone: card reflow ----------
+   The report's score and metric-detail tables are three or four narrow
+   columns of label-plus-value text. Under roughly 560px every column is
+   too narrow for its own content: "Free Cash Flow Margin" and "Well
+   Below Average" each wrap to three lines and the rows stop reading as
+   rows. Wrapping the table in an overflow-x container is the usual fix,
+   but that is for a table too wide to fit -- at three columns it would
+   trade cramped wrapping for a column hidden off-screen. So each row
+   reflows into a card instead: the metric name is the card heading, and
+   the remaining cells become labelled lines beneath it, with the label
+   coming from the cell's data-label so the column headers are never
+   duplicated in the markup.
+
+   display: block on table elements drops native table semantics in
+   every major browser, which is why report.html carries explicit ARIA
+   roles on these tables -- redundant at desktop width, load-bearing
+   once reflowed. The thead is visually hidden rather than removed, so
+   the header row still exists for assistive tech.
+
+   Scoped to screen so the print stylesheet below still prints real
+   tables; a paper page box is wider than this breakpoint anyway, but
+   relying on that would be a trap for the next person to widen it. */
+
+@media screen and (max-width: 560px) {
+  .metric-table,
+  .metric-table tbody,
+  .metric-table tr,
+  .metric-table td { display: block; width: 100%; }
+
+  .metric-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .metric-table tr {
+    position: relative;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.7rem 0.85rem;
+    margin-bottom: 0.6rem;
+  }
+
+  /* 0.95rem, slightly up from the table default: the fix is to stop
+     cramming the columns, not to shrink the type until it fits. */
+  .metric-table td {
+    border-bottom: none;
+    padding: 0.15rem 0;
+    font-size: 0.95rem;
+  }
+  .metric-table td:first-child { font-weight: 600; padding-bottom: 0.4rem; }
+  .metric-table td[data-label]::before {
+    content: attr(data-label);
+    display: inline-block;
+    min-width: 6.5em;
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.85rem;
+  }
+
+  /* A 16px circle is well under any touch-target guidance. Nudge the
+     circle up and extend the hit area with a transparent pseudo
+     element, so the marker keeps its visual weight while the tappable
+     area reaches roughly 40px. The click handler in base.html matches
+     on .closest(".info-tip"), so a tap on the pseudo still counts. */
+  .info-tip {
+    position: relative;
+    width: 20px;
+    height: 20px;
+    font-size: 0.75rem;
+  }
+  .info-tip::after { content: ""; position: absolute; inset: -10px; }
+
+  /* The popover is centred on its marker by default, which hangs off
+     the edge of a phone screen and drags the whole page into sideways
+     scroll. Inside a reflowed card it is pinned to the card instead:
+     full width, directly beneath the row it explains. */
+  .metric-table .info-tip-wrap { position: static; }
+  .metric-table .info-tip-content {
+    top: calc(100% + 0.3rem);
+    bottom: auto;
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+    transform: none;
+  }
+
+  /* Elsewhere on the page the marker sits close to the left margin, so
+     centring still lands on screen -- just cap the width so a long
+     tooltip cannot widen the page. */
+  .info-tip-content { max-width: min(260px, calc(100vw - 2rem)); }
+}
+
 /* ---------- dark mode ----------
    Light is the primary identity, set unconditionally in :root above --
    a premium financial-SaaS look, not a terminal simulator. Dark is an

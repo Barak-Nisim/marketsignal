@@ -806,6 +806,44 @@ def test_print_stylesheet_hides_chrome_and_forces_black_on_white():
     assert "page-break-inside: avoid;" in print_block
 
 
+@patch("marketsignal.web.app.fetch_raw_financials")
+def test_report_tables_carry_the_mobile_reflow_hooks(mock_fetch, monkeypatch, tmp_path):
+    monkeypatch.setenv("MARKETSIGNAL_HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setenv("MARKETSIGNAL_FAVORITES_DIR", str(tmp_path / "favorites"))
+    mock_fetch.return_value = FAKE_FINANCIALS
+
+    response = client.post("/research", data={"ticker": "AAPL"})
+
+    assert response.status_code == 200
+    # the card reflow keys off this class and the per-cell labels
+    assert 'class="metric-table" role="table"' in response.text
+    assert 'data-label="Value"' in response.text
+    assert 'data-label="Signal"' in response.text
+    # display: block strips native table semantics, so the roles must be explicit
+    assert 'role="rowgroup"' in response.text
+    assert 'scope="col" role="columnheader"' in response.text
+    assert 'role="cell"' in response.text
+    # no bare <table> left on the report to reflow inconsistently
+    assert "<table>" not in response.text
+
+
+def test_metric_tables_reflow_to_cards_on_narrow_screens():
+    css = client.get("/static/style.css").text
+
+    assert "@media screen and (max-width: 560px)" in css
+    mobile_block = css.split("@media screen and (max-width: 560px)")[1]
+
+    # rows become cards, header row is visually hidden rather than dropped
+    assert ".metric-table td { display: block" in mobile_block.replace("\n", " ")
+    assert "clip-path: inset(50%);" in mobile_block
+    assert "content: attr(data-label);" in mobile_block
+    # type is not shrunk below the desktop table size to make things fit
+    assert "font-size: 0.95rem;" in mobile_block
+    # the tooltip marker gets a real touch target and stops overflowing
+    assert ".info-tip::after" in mobile_block
+    assert "max-width: min(260px, calc(100vw - 2rem));" in mobile_block
+
+
 def test_portfolios_delete_removes_it_and_redirects(monkeypatch, tmp_path):
     monkeypatch.setenv("MARKETSIGNAL_PORTFOLIOS_DIR", str(tmp_path))
     client.post(
