@@ -35,6 +35,13 @@ from marketsignal.portfolios import (
 from marketsignal.report.export import render_csv, render_json
 from marketsignal.report.markdown import render, render_comparison
 from marketsignal.scoring import score_financials, tier_for_score
+from marketsignal.scoring_config import (
+    DEFAULT_THRESHOLDS,
+    OVERRIDE_ENV_VAR,
+    ScoringOverrideError,
+    load_threshold_table,
+    override_path,
+)
 from marketsignal.sector_benchmarks import build_valuation_sector_view
 from marketsignal.thesis_history import (
     load_thesis_history,
@@ -91,6 +98,12 @@ def _build_parser() -> argparse.ArgumentParser:
     add_parser.add_argument("ticker")
     remove_parser = favorites_action.add_parser("remove", help="Remove a ticker from favorites")
     remove_parser.add_argument("ticker")
+
+    subparsers.add_parser(
+        "thresholds",
+        help="Print the scoring thresholds currently in effect, marking any "
+        "overridden by ~/.marketsignal/scoring_overrides.yaml",
+    )
 
     journal = subparsers.add_parser("journal", help="Manage your own notes on a ticker")
     journal_action = journal.add_subparsers(dest="journal_action", required=True)
@@ -457,6 +470,35 @@ def _run_portfolio_performance(name: str, period: str) -> int:
     return 0
 
 
+def _run_thresholds() -> int:
+    """Prints the threshold table actually in effect, so a user who wrote an
+    override file can confirm it was found and parsed rather than guessing
+    from a score that looks plausible either way."""
+    table = load_threshold_table()
+    path = override_path()
+
+    if table.source_path is None:
+        print(f"Override file: {path} (not present -- using documented defaults)")
+    elif table.overridden_keys:
+        print(f"Override file: {table.source_path}")
+        print(f"Overriding {len(table.overridden_keys)} metric(s), marked * below.")
+    else:
+        print(f"Override file: {table.source_path} (found, but overrides nothing)")
+    print(f"Set {OVERRIDE_ENV_VAR} to read the override file from another path.")
+
+    current_category = None
+    for key, spec in DEFAULT_THRESHOLDS.items():
+        if spec.category != current_category:
+            current_category = spec.category
+            print(f"\n{current_category.replace('_', ' ').title()}")
+        active = table[key]
+        marker = "*" if table.is_overridden(key) else " "
+        print(f" {marker} {active.label} ({key}): {active.describe()}")
+
+    print("\nDefaults are documented in docs/scoring_methodology.md.")
+    return 0
+
+
 def _run_favorites(args: argparse.Namespace) -> int:
     if args.favorites_action == "list":
         favorites = list_favorites()
@@ -479,18 +521,26 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
 
-    if args.command == "research":
-        return _run_research(args)
-    if args.command == "compare":
-        return _run_compare(args)
-    if args.command == "serve":
-        return _run_serve(args)
-    if args.command == "favorites":
-        return _run_favorites(args)
-    if args.command == "journal":
-        return _run_journal(args)
-    if args.command == "portfolio":
-        return _run_portfolio(args)
+    try:
+        if args.command == "research":
+            return _run_research(args)
+        if args.command == "compare":
+            return _run_compare(args)
+        if args.command == "serve":
+            return _run_serve(args)
+        if args.command == "favorites":
+            return _run_favorites(args)
+        if args.command == "journal":
+            return _run_journal(args)
+        if args.command == "portfolio":
+            return _run_portfolio(args)
+        if args.command == "thresholds":
+            return _run_thresholds()
+    except ScoringOverrideError as exc:
+        # a bad override file must stop the run, never quietly score against
+        # the defaults and hand back a number that looks legitimate
+        print(f"Error: invalid scoring override file.\n{exc}", file=sys.stderr)
+        return 1
 
     parser.print_help()
     return 1

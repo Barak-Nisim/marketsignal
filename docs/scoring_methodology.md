@@ -1,6 +1,6 @@
 # Scoring Methodology
 
-MarketSignal scores a ticker's signal strength across five categories on a 0-4 scale, then rolls that up into an overall score. This document is the full threshold table; the implementation is in `marketsignal/scoring.py` and is unit-tested in `tests/test_scoring.py`.
+MarketSignal scores a ticker's signal strength across five categories on a 0-4 scale, then rolls that up into an overall score. This document is the full threshold table. The numbers themselves live in `marketsignal/scoring_config.py` (`DEFAULT_THRESHOLDS`), the engine that applies them is `marketsignal/scoring.py`, and both are unit-tested in `tests/test_scoring.py` and `tests/test_scoring_config.py` -- including a test asserting the code's cutoffs are exactly the ones written below, so the two cannot drift apart silently. Individual cutoffs can be overridden per user without editing code; see "Overriding the thresholds" at the end.
 
 ## The signal scale
 
@@ -65,9 +65,33 @@ Category score = simple average of its available metric scores. Overall score = 
 
 "Position in 52-Week Range" is `(current_price - 52wk_low) / (52wk_high - 52wk_low)`, so 1.0 means trading at the 52-week high and 0.0 means trading at the 52-week low.
 
+## Overriding the thresholds
+
+The tables above are the defaults, and they are what every score in this repo's tests and docs refers to. They are not meant to be universal: a P/E of 25 reads very differently for a utility than for a software company, and the honest fix for a disagreement is to change the number rather than to argue with the output. So individual cutoffs can be overridden locally without editing code.
+
+Write `~/.marketsignal/scoring_overrides.yaml`:
+
+```yaml
+thresholds:
+  trailing_pe: [12, 18, 30, 45]
+  revenue_growth: [0.25, 0.12, 0.06, 0.0]
+```
+
+- Each key is a metric key (`trailing_pe`, `price_to_book`, `price_to_sales`, `peg_ratio`, `revenue_growth`, `earnings_growth`, `gross_margin`, `operating_margin`, `return_on_equity`, `debt_to_equity`, `current_ratio`, `price_change_12mo`, `price_change_3mo`, `pct_of_52wk_range`).
+- Each value is that metric's four cutoffs for scores 4, 3, 2 and 1, in that order, reading left to right exactly like the tables above. Anything past the last cutoff scores 0.
+- Only the metrics you list change. Every other metric keeps its default, and a metric's direction (higher-is-better vs lower-is-better) is fixed by the metric itself and cannot be flipped by the override file.
+- If the file does not exist, scoring is byte-for-byte the defaults above. The file is never created for you.
+- `MARKETSIGNAL_SCORING_OVERRIDES` points the loader at a different path, the same way `MARKETSIGNAL_HISTORY_DIR` relocates the history store. The test suite sets it so tests never read a real user's file.
+
+**A malformed file is a hard error, not a silent fallback.** Unparseable YAML, an unknown metric key, a list that is not exactly four numbers, a non-numeric cutoff, an unsupported top-level key, or cutoffs ordered the wrong way for that metric's direction all raise `ScoringOverrideError` and abort the run with a message naming the file and the problem. Ignoring a typo would be worse than crashing: the run would finish and hand back a score that looked entirely legitimate. Out-of-order cutoffs are rejected for the same reason, since they would leave a band unreachable and quietly misscore rather than fail.
+
+**Where you can see which thresholds are live.** `marketsignal thresholds` prints the whole active table, names the override file (or says it is absent), and marks each overridden metric with a `*`. When a score was produced with any override active, the Markdown report adds a "Non-default thresholds" line under the overall signal and the web report page adds a matching row to the header block, so a score computed against custom thresholds is never mistaken for a default one.
+
+A caveat worth stating plainly: overriding thresholds changes what your own history means. Past snapshots in `~/.marketsignal/history/` were scored against whatever thresholds were in effect at the time, so the sparkline and the "How past signals performed" table will mix the two after a change. For that reason the defaults, not your overrides, stay the documented baseline.
+
 ## What the AI layer does and doesn't do
 
-The AI narrator (`ai/narrator.py`) receives the fully-computed `ScoreResult` (and the `WhatChanged` diff, if one exists) as structured JSON and is explicitly instructed to write a bull case, a bear case, a confidence level, catalysts to watch, risk factors, and what would change the reader's mind, not to recompute or second-guess the scores, and not to issue a Buy, Hold, or Sell recommendation. Every catalyst and risk factor is tagged with a `claim_type` (Fact, Inference, or Opinion) and a `based_on` field naming the specific category or metric it's traceable to, so the reader can judge how much weight to give each claim rather than treating all AI output as equally certain. If a threshold above seems wrong for a given ticker, the fix is in this table, not in the AI layer.
+The AI narrator (`ai/narrator.py`) receives the fully-computed `ScoreResult` (and the `WhatChanged` diff, if one exists) as structured JSON and is explicitly instructed to write a bull case, a bear case, a confidence level, catalysts to watch, risk factors, and what would change the reader's mind, not to recompute or second-guess the scores, and not to issue a Buy, Hold, or Sell recommendation. Every catalyst and risk factor is tagged with a `claim_type` (Fact, Inference, or Opinion) and a `based_on` field naming the specific category or metric it's traceable to, so the reader can judge how much weight to give each claim rather than treating all AI output as equally certain. If a threshold above seems wrong for a given ticker, the fix is in this table (or, for your own copy, in the override file described above), not in the AI layer.
 
 If a prior thesis exists for the ticker (see `thesis_history.py`), its `what_would_change_my_mind` conditions are passed into the same call as `previous_invalidation_conditions`, and the model classifies each one Triggered / Not triggered / Unclear against today's data in the `invalidation_check` field -- this piggybacks on the existing single call rather than adding a second one, and it only runs when you manually research that ticker again, not on a schedule.
 

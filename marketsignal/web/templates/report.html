@@ -31,6 +31,11 @@
         insufficient data
       {% endif %}
     </dd>
+    {# so a user who wrote scoring_overrides.yaml can see it was actually picked up #}
+    {% if result.threshold_overrides %}
+    <dt>Non-default thresholds</dt>
+    <dd>{{ result.threshold_overrides|join(", ") }} (from scoring_overrides.yaml)</dd>
+    {% endif %}
   </dl>
 
   <p class="export-links">

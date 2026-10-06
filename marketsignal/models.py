@@ -76,6 +76,11 @@ class ScoreResult:
     overall_score: float | None
     tier: str
     category_scores: tuple[CategoryScore, ...]
+    # Metric keys whose thresholds came from the user's override file rather
+    # than the documented defaults (see scoring_config.py), so the report can
+    # name the thresholds that produced this score instead of leaving the user
+    # to guess whether their file was picked up. Empty on a default run.
+    threshold_overrides: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

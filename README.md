@@ -83,6 +83,22 @@ schtasks /create /tn MarketSignalWatchlist /tr "marketsignal portfolio run Watch
 
 Browse the results later on `/app` -- these runs feed the same history, sparklines, and outcome tracking as any other research run.
 
+### Tuning the thresholds
+
+The 0-4 cutoffs are documented defaults, not universal truths. Override any of them in `~/.marketsignal/scoring_overrides.yaml` -- four cutoffs per metric, for scores 4, 3, 2 and 1:
+
+```yaml
+thresholds:
+  trailing_pe: [12, 18, 30, 45]
+  revenue_growth: [0.25, 0.12, 0.06, 0.0]
+```
+
+```bash
+marketsignal thresholds
+```
+
+prints the table actually in effect and stars anything your file changed. Metrics you don't list keep their defaults, and with no file at all the scores are exactly the documented ones. A typo (unknown metric, wrong number of cutoffs, cutoffs in the wrong order) stops the run with an explicit error rather than quietly scoring against the defaults. Full details in [docs/scoring_methodology.md](docs/scoring_methodology.md).
+
 ## Web UI
 
 ```bash

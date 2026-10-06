@@ -1,16 +1,22 @@
 """Pure deterministic scoring engine: RawFinancials -> ScoreResult.
 
-No I/O, no network calls -- this is what makes the scoring fully
-unit-testable and explainable independent of the AI narrator layer, exactly
-like RiskLens's scoring.py.
+No network calls -- this is what makes the scoring fully unit-testable and
+explainable independent of the AI narrator layer, exactly like RiskLens's
+scoring.py. Given a ThresholdTable the engine is still pure; the only I/O is
+reading the optional override file when a caller does not supply one (see
+scoring_config.py), and tests pass a table in directly.
 
 Every metric is scored 0-4 ("Weak" to "Strong") against a fixed, documented
-threshold table below -- there is no machine-learned model and no hidden
-curve. A missing metric (common for ETFs, which lack income-statement data
-entirely) is excluded from its category's average rather than scored as 0;
-see models.py for why that differs from RiskLens's "missing = worst case"
-rule. If every metric in a category is unavailable, that category is
-excluded from the overall score the same way.
+threshold table -- there is no machine-learned model and no hidden curve. The
+table itself lives in scoring_config.py, where a user can override
+individual cutoffs via ~/.marketsignal/scoring_overrides.yaml without
+editing this module; with no override file the thresholds and the resulting
+scores are identical to what this engine has always produced. A missing
+metric (common for ETFs, which lack income-statement data entirely) is
+excluded from its category's average rather than scored as 0; see models.py
+for why that differs from RiskLens's "missing = worst case" rule. If every
+metric in a category is unavailable, that category is excluded from the
+overall score the same way.
 """
 
 from __future__ import annotations
@@ -22,6 +28,7 @@ from marketsignal.models import (
     RawFinancials,
     ScoreResult,
 )
+from marketsignal.scoring_config import ThresholdTable, load_threshold_table
 
 TIER_BOUNDARIES = (
     (0.8, "Weak"),
@@ -88,8 +95,20 @@ def _pct_of_52wk_range(financials: RawFinancials) -> float | None:
     return (price - low) / (high - low)
 
 
-def _metric(key: str, label: str, value: float | None, score: int | None) -> MetricScore:
-    return MetricScore(key=key, label=label, value=value, score=score)
+def _metric(
+    thresholds: ThresholdTable, key: str, value: float | None, to_score: float | None
+) -> MetricScore:
+    """`value` is what gets reported to the reader; `to_score` is what runs
+    through the threshold bands. They are the same for most metrics and
+    differ only where a value is deliberately excluded from scoring while
+    still being shown -- a negative P/E, say."""
+    spec = thresholds[key]
+    return MetricScore(
+        key=key,
+        label=spec.label,
+        value=value,
+        score=_band(to_score, spec.bands, higher_is_better=spec.higher_is_better),
+    )
 
 
 def _category_score(metric_scores: tuple[MetricScore, ...]) -> float | None:
@@ -99,155 +118,45 @@ def _category_score(metric_scores: tuple[MetricScore, ...]) -> float | None:
     return sum(available) / len(available)
 
 
-def score_financials(financials: RawFinancials) -> ScoreResult:
+def score_financials(
+    financials: RawFinancials, thresholds: ThresholdTable | None = None
+) -> ScoreResult:
+    """Scores one ticker. `thresholds` defaults to the user's effective
+    threshold table (defaults, plus any overrides from
+    ~/.marketsignal/scoring_overrides.yaml); pass one explicitly to score
+    against a known table regardless of what is on disk."""
+    t = thresholds if thresholds is not None else load_threshold_table()
+
     valuation_metrics = (
         _metric(
-            "trailing_pe",
-            "Trailing P/E",
-            financials.trailing_pe,
-            _band(
-                _positive_or_none(financials.trailing_pe),
-                [(10, 4), (15, 3), (25, 2), (40, 1)],
-                higher_is_better=False,
-            ),
+            t, "trailing_pe", financials.trailing_pe, _positive_or_none(financials.trailing_pe)
         ),
-        _metric(
-            "price_to_book",
-            "Price / Book",
-            financials.price_to_book,
-            _band(
-                financials.price_to_book, [(1, 4), (3, 3), (5, 2), (8, 1)], higher_is_better=False
-            ),
-        ),
-        _metric(
-            "price_to_sales",
-            "Price / Sales",
-            financials.price_to_sales,
-            _band(
-                financials.price_to_sales,
-                [(1, 4), (3, 3), (6, 2), (10, 1)],
-                higher_is_better=False,
-            ),
-        ),
-        _metric(
-            "peg_ratio",
-            "PEG Ratio",
-            financials.peg_ratio,
-            _band(
-                _positive_or_none(financials.peg_ratio),
-                [(1, 4), (1.5, 3), (2, 2), (3, 1)],
-                higher_is_better=False,
-            ),
-        ),
+        _metric(t, "price_to_book", financials.price_to_book, financials.price_to_book),
+        _metric(t, "price_to_sales", financials.price_to_sales, financials.price_to_sales),
+        _metric(t, "peg_ratio", financials.peg_ratio, _positive_or_none(financials.peg_ratio)),
     )
 
     growth_metrics = (
-        _metric(
-            "revenue_growth",
-            "Revenue Growth (YoY)",
-            financials.revenue_growth,
-            _band(
-                financials.revenue_growth,
-                [(0.20, 4), (0.10, 3), (0.05, 2), (0, 1)],
-                higher_is_better=True,
-            ),
-        ),
-        _metric(
-            "earnings_growth",
-            "Earnings Growth (YoY)",
-            financials.earnings_growth,
-            _band(
-                financials.earnings_growth,
-                [(0.20, 4), (0.10, 3), (0.05, 2), (0, 1)],
-                higher_is_better=True,
-            ),
-        ),
+        _metric(t, "revenue_growth", financials.revenue_growth, financials.revenue_growth),
+        _metric(t, "earnings_growth", financials.earnings_growth, financials.earnings_growth),
     )
 
     profitability_metrics = (
-        _metric(
-            "gross_margin",
-            "Gross Margin",
-            financials.gross_margin,
-            _band(
-                financials.gross_margin,
-                [(0.50, 4), (0.35, 3), (0.20, 2), (0.05, 1)],
-                higher_is_better=True,
-            ),
-        ),
-        _metric(
-            "operating_margin",
-            "Operating Margin",
-            financials.operating_margin,
-            _band(
-                financials.operating_margin,
-                [(0.25, 4), (0.15, 3), (0.05, 2), (0, 1)],
-                higher_is_better=True,
-            ),
-        ),
-        _metric(
-            "return_on_equity",
-            "Return on Equity",
-            financials.return_on_equity,
-            _band(
-                financials.return_on_equity,
-                [(0.25, 4), (0.15, 3), (0.08, 2), (0, 1)],
-                higher_is_better=True,
-            ),
-        ),
+        _metric(t, "gross_margin", financials.gross_margin, financials.gross_margin),
+        _metric(t, "operating_margin", financials.operating_margin, financials.operating_margin),
+        _metric(t, "return_on_equity", financials.return_on_equity, financials.return_on_equity),
     )
 
     financial_health_metrics = (
-        _metric(
-            "debt_to_equity",
-            "Debt / Equity",
-            financials.debt_to_equity,
-            _band(
-                financials.debt_to_equity,
-                [(50, 4), (100, 3), (150, 2), (250, 1)],
-                higher_is_better=False,
-            ),
-        ),
-        _metric(
-            "current_ratio",
-            "Current Ratio",
-            financials.current_ratio,
-            _band(
-                financials.current_ratio,
-                [(2, 4), (1.5, 3), (1, 2), (0.75, 1)],
-                higher_is_better=True,
-            ),
-        ),
+        _metric(t, "debt_to_equity", financials.debt_to_equity, financials.debt_to_equity),
+        _metric(t, "current_ratio", financials.current_ratio, financials.current_ratio),
     )
 
     pct_range = _pct_of_52wk_range(financials)
     momentum_metrics = (
-        _metric(
-            "price_change_12mo",
-            "12-Month Price Change",
-            financials.price_change_12mo,
-            _band(
-                financials.price_change_12mo,
-                [(0.30, 4), (0.15, 3), (0, 2), (-0.15, 1)],
-                higher_is_better=True,
-            ),
-        ),
-        _metric(
-            "price_change_3mo",
-            "3-Month Price Change",
-            financials.price_change_3mo,
-            _band(
-                financials.price_change_3mo,
-                [(0.15, 4), (0.05, 3), (-0.05, 2), (-0.15, 1)],
-                higher_is_better=True,
-            ),
-        ),
-        _metric(
-            "pct_of_52wk_range",
-            "Position in 52-Week Range",
-            pct_range,
-            _band(pct_range, [(0.8, 4), (0.6, 3), (0.4, 2), (0.2, 1)], higher_is_better=True),
-        ),
+        _metric(t, "price_change_12mo", financials.price_change_12mo, financials.price_change_12mo),
+        _metric(t, "price_change_3mo", financials.price_change_3mo, financials.price_change_3mo),
+        _metric(t, "pct_of_52wk_range", pct_range, pct_range),
     )
 
     categories = (
@@ -283,6 +192,7 @@ def score_financials(financials: RawFinancials) -> ScoreResult:
         overall_score=overall_score,
         tier=tier,
         category_scores=categories,
+        threshold_overrides=t.overridden_keys,
     )
 
 

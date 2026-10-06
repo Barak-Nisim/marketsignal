@@ -51,6 +51,13 @@ def render(
         lines.append(f"**Overall Signal:** {result.overall_score:.2f} / 4.0 ({result.tier})")
     else:
         lines.append("**Overall Signal:** insufficient data")
+    if result.threshold_overrides:
+        lines.append("")
+        lines.append(
+            f"**Non-default thresholds:** {', '.join(result.threshold_overrides)} "
+            "(from scoring_overrides.yaml -- run `marketsignal thresholds` for the "
+            "active table)"
+        )
     lines.append("")
 
     if what_changed:
