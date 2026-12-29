@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 from marketsignal.accuracy import compute_accuracy_summary
+from marketsignal.ai.prompts import DEFAULT_DEPTH, DEPTHS
 from marketsignal.comparison import build_comparison
 from marketsignal.data.yfinance_source import (
     DataUnavailableError,
@@ -61,6 +63,13 @@ def _build_parser() -> argparse.ArgumentParser:
         "--no-ai",
         action="store_true",
         help="Skip the AI thesis and render the deterministic report only",
+    )
+    research.add_argument(
+        "--depth",
+        choices=DEPTHS,
+        default=DEFAULT_DEPTH,
+        help="How long the AI thesis's bull and bear cases run (default: "
+        f"{DEFAULT_DEPTH}); ignored with --no-ai",
     )
     research.add_argument(
         "--output",
@@ -174,7 +183,9 @@ def _run_research(args: argparse.Namespace) -> int:
 
         prior_conditions = previous_invalidation_conditions(financials.ticker)
         prior_claims = previous_claims(financials.ticker)
-        ai_narrative = generate_narrative(result, what_changed, prior_conditions, prior_claims)
+        ai_narrative = generate_narrative(
+            result, what_changed, prior_conditions, prior_claims, depth=args.depth
+        )
         thesis_delta = record_thesis_and_diff(financials.ticker, financials.as_of, ai_narrative)
         accuracy_summary = compute_accuracy_summary(load_thesis_history(financials.ticker))
 
@@ -269,7 +280,15 @@ def _run_compare(args: argparse.Namespace) -> int:
 def _run_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
-    uvicorn.run("marketsignal.web.app:app", host=args.host, port=args.port, reload=args.reload)
+    # JSON request lines from web/request_log.py replace uvicorn's access log
+    os.environ.setdefault("MARKETSIGNAL_JSON_LOGS", "1")
+    uvicorn.run(
+        "marketsignal.web.app:app",
+        host=args.host,
+        port=args.port,
+        reload=args.reload,
+        access_log=False,
+    )
     return 0
 
 

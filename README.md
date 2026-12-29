@@ -46,7 +46,7 @@ Copy `.env.example` to `.env`, add an `ANTHROPIC_API_KEY`, then drop `--no-ai`:
 marketsignal research AAPL
 ```
 
-This adds a reasoned thesis, a confidence level, and key risk factors to the report, synthesized from the same scored signals above (the AI narrates them, it doesn't recompute them, and it never says Buy/Hold/Sell).
+This adds a reasoned thesis, a confidence level, and key risk factors to the report, synthesized from the same scored signals above (the AI narrates them, it doesn't recompute them, and it never says Buy/Hold/Sell). `--depth quick` or `--depth deep` (or "Thesis length" on the web form) shortens or lengthens the bull and bear cases; the default is `standard`.
 
 ### What changed since last time
 
@@ -112,6 +112,8 @@ Opens a small product site at `http://127.0.0.1:8000`:
 - `/app` -- the live demo: enter a real ticker, get a real report against live market data
 - `/portfolios` -- named, saved portfolios: aggregate signals and price performance across holdings
 - `/learn` -- a plain-language encyclopedia of every category and metric behind the scores
+
+`marketsignal serve` logs one JSON line per request to stderr (method, path, status, duration, client) in place of uvicorn's access log. Query strings and form bodies (tickers, journal notes, holdings) are never logged, and nothing leaves the machine. Set `MARKETSIGNAL_LOG_LEVEL=DEBUG` to include static-asset requests, or `WARNING` to keep only errors.
 
 ## Development
 

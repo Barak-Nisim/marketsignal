@@ -85,12 +85,36 @@ def build_payload(
     return payload
 
 
+# How long the bull and bear cases run. "standard" is the original length and
+# reproduces the original prompt exactly. Only the two prose cases change:
+# the number of catalysts, risk factors and invalidation conditions is the
+# same at every depth, because thesis_history diffs those lists run over run
+# and a shorter list would read as items "dropped" rather than a shorter take.
+DEFAULT_DEPTH = "standard"
+DEPTH_CASE_LENGTHS = {
+    "quick": "about 40-60 words",
+    "standard": "about 80-120 words",
+    "deep": "about 200-280 words, working through more of the specific metrics",
+}
+DEPTHS = tuple(DEPTH_CASE_LENGTHS)
+DEPTH_LABELS = {"quick": "Quick take", "standard": "Standard", "deep": "Deep dive"}
+
+
+def normalize_depth(depth: str | None) -> str:
+    """Maps any unrecognized or blank depth to the default rather than
+    raising, so a stale form value degrades to the standard thesis."""
+    depth = (depth or "").strip().lower()
+    return depth if depth in DEPTH_CASE_LENGTHS else DEFAULT_DEPTH
+
+
 def build_user_prompt(
     result: ScoreResult,
     what_changed: WhatChanged | None,
     previous_invalidation_conditions: list[str] | None = None,
     previous_claims: list[dict] | None = None,
+    depth: str = DEFAULT_DEPTH,
 ) -> str:
+    case_length = DEPTH_CASE_LENGTHS[normalize_depth(depth)]
     payload = build_payload(
         result, what_changed, previous_invalidation_conditions, previous_claims
     )
@@ -129,9 +153,9 @@ def build_user_prompt(
         "Here is the scored research data, as JSON:\n\n"
         f"{json.dumps(payload, indent=2)}\n\n"
         "Write:\n"
-        "1. A 'bull_case' (about 80-120 words): the strongest case for this "
+        f"1. A 'bull_case' ({case_length}): the strongest case for this "
         "being a good investment right now, grounded in the data.\n"
-        "2. A 'bear_case' (about 80-120 words): the strongest case against it, "
+        f"2. A 'bear_case' ({case_length}): the strongest case against it, "
         "equally grounded in the data. Do not soften this to be agreeable.\n"
         "3. A confidence level (Low, Medium, or High) reflecting how much the "
         "signals agree with each other and how complete the underlying data is, "

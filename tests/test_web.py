@@ -858,3 +858,41 @@ def test_portfolios_delete_removes_it_and_redirects(monkeypatch, tmp_path):
     list_response = client.get("/portfolios")
     assert "No portfolios yet" in list_response.text
     assert 'href="/portfolios/growth-picks/review"' not in list_response.text
+
+
+# ---------- Thesis depth ----------
+
+
+def test_app_form_offers_a_thesis_length_picker():
+    response = client.get("/app")
+
+    assert 'name="depth"' in response.text
+    for label in ("Quick take", "Standard", "Deep dive"):
+        assert label in response.text
+
+
+@patch("marketsignal.ai.narrator.generate_narrative")
+@patch("marketsignal.web.app.fetch_raw_financials")
+def test_research_passes_the_chosen_depth_to_the_narrator(
+    mock_fetch, mock_narrate, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("MARKETSIGNAL_HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setenv("MARKETSIGNAL_FAVORITES_DIR", str(tmp_path / "favorites"))
+    monkeypatch.setenv("MARKETSIGNAL_THESIS_HISTORY_DIR", str(tmp_path / "thesis"))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "fake-key-for-test")
+    mock_fetch.return_value = FAKE_FINANCIALS
+    mock_narrate.return_value = {
+        "bull_case": "Strong growth.",
+        "bear_case": "Rich valuation.",
+        "confidence": "Medium",
+        "key_evidence": ["Valuation"],
+        "catalysts": [],
+        "risk_factors": [],
+        "what_would_change_my_mind": [],
+    }
+
+    client.post("/research", data={"ticker": "AAPL", "use_ai": "1", "depth": "deep"})
+    client.post("/research", data={"ticker": "AAPL", "use_ai": "1", "depth": "epic"})
+
+    depths = [call.kwargs["depth"] for call in mock_narrate.call_args_list]
+    assert depths == ["deep", "standard"]

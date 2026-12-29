@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 from marketsignal.accuracy import compute_accuracy_summary
+from marketsignal.ai.prompts import DEFAULT_DEPTH, DEPTH_LABELS, normalize_depth
 from marketsignal.charts import sparkline_svg
 from marketsignal.comparison import build_comparison
 from marketsignal.data.yfinance_source import (
@@ -62,11 +63,17 @@ from marketsignal.thesis_history import (
     record_thesis_and_diff,
 )
 from marketsignal.ticker_suggestions import build_ticker_suggestions
+from marketsignal.web.request_log import RequestLogMiddleware, configure_logging
 
 WEB_DIR = Path(__file__).parent
 TREND_WINDOW = 10  # most recent research runs shown in a trend sparkline
 
+if os.environ.get("MARKETSIGNAL_JSON_LOGS"):
+    configure_logging()
+
 app = FastAPI(title="MarketSignal")
+# one JSON line per request, path only -- see request_log.py
+app.add_middleware(RequestLogMiddleware)
 templates = Jinja2Templates(directory=str(WEB_DIR / "templates"))
 templates.env.filters["slugify"] = slugify
 # Plain-language glossary lookups for the inline info tooltips (see education.py).
@@ -77,6 +84,9 @@ templates.env.globals["metric_explanation"] = get_metric_explanation
 templates.env.globals["score_scale_explanation"] = SCORE_SCALE_EXPLANATION
 # Anchor for the tooltip's "Learn more" deep-link into /learn; None if no entry.
 templates.env.globals["concept_anchor"] = concept_anchor
+# the thesis-depth picker on the research form (both renders of app_form.html)
+templates.env.globals["thesis_depth_options"] = list(DEPTH_LABELS.items())
+templates.env.globals["default_thesis_depth"] = DEFAULT_DEPTH
 app.mount("/static", StaticFiles(directory=str(WEB_DIR / "static")), name="static")
 
 
@@ -199,7 +209,12 @@ def journal_add(ticker: str = Form(...), note: str = Form(...)):
 
 
 @app.post("/research", response_class=HTMLResponse)
-def research(request: Request, ticker: str = Form(...), use_ai: str | None = Form(None)):
+def research(
+    request: Request,
+    ticker: str = Form(...),
+    use_ai: str | None = Form(None),
+    depth: str = Form(DEFAULT_DEPTH),
+):
     try:
         financials = fetch_raw_financials(ticker)
     except (TickerNotFoundError, DataUnavailableError) as exc:
@@ -225,7 +240,9 @@ def research(request: Request, ticker: str = Form(...), use_ai: str | None = For
 
         prior_conditions = previous_invalidation_conditions(financials.ticker)
         prior_claims = previous_claims(financials.ticker)
-        ai_narrative = generate_narrative(result, what_changed, prior_conditions, prior_claims)
+        ai_narrative = generate_narrative(
+            result, what_changed, prior_conditions, prior_claims, depth=normalize_depth(depth)
+        )
         thesis_delta = record_thesis_and_diff(financials.ticker, financials.as_of, ai_narrative)
         accuracy_summary = compute_accuracy_summary(load_thesis_history(financials.ticker))
 

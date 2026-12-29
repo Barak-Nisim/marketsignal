@@ -6,7 +6,9 @@ import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from marketsignal.ai import narrative_cache
 from marketsignal.ai.narrator import generate_narrative
+from marketsignal.ai.prompts import build_user_prompt
 from marketsignal.models import RawFinancials, WhatChanged
 from marketsignal.scoring import score_financials
 
@@ -209,3 +211,58 @@ def test_generate_narrative_cache_misses_when_previous_claims_differ(
     )
 
     assert mock_anthropic.return_value.messages.create.call_count == 2
+
+
+# ---------- Thesis depth ----------
+
+
+def test_standard_depth_reproduces_the_original_prompt():
+    result = _sample_result()
+
+    default = build_user_prompt(result, None)
+
+    assert build_user_prompt(result, None, depth="standard") == default
+    assert build_user_prompt(result, None, depth="nonsense") == default
+    assert default.count("about 80-120 words") == 2
+
+
+def test_quick_and_deep_change_only_the_case_length():
+    result = _sample_result()
+
+    quick = build_user_prompt(result, None, depth="quick")
+    deep = build_user_prompt(result, None, depth="deep")
+
+    assert quick.count("about 40-60 words") == 2
+    assert deep.count("about 200-280 words") == 2
+    # list lengths are pinned at every depth so thesis_history diffs stay honest
+    for prompt in (quick, deep):
+        assert "2-4 'catalysts'" in prompt
+        assert "2-3 'what_would_change_my_mind'" in prompt
+
+
+def test_standard_depth_cache_key_matches_the_pre_depth_key():
+    result = _sample_result()
+
+    assert narrative_cache._input_key(result, None, None) == narrative_cache._input_key(
+        result, None, None, "standard"
+    )
+    assert narrative_cache._input_key(result, None, None, "deep") != (
+        narrative_cache._input_key(result, None, None)
+    )
+
+
+@patch("marketsignal.ai.narrator.anthropic.Anthropic")
+def test_generate_narrative_sends_the_depth_and_misses_cache_on_a_new_depth(
+    mock_anthropic, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("MARKETSIGNAL_NARRATIVE_CACHE_DIR", str(tmp_path))
+    mock_anthropic.return_value = _mock_client_with_response(FAKE_NARRATIVE)
+    create = mock_anthropic.return_value.messages.create
+
+    generate_narrative(_sample_result(), depth="quick")
+    assert "about 40-60 words" in create.call_args.kwargs["messages"][0]["content"]
+
+    generate_narrative(_sample_result(), depth="quick")  # hit
+    generate_narrative(_sample_result(), depth="deep")  # miss
+
+    assert create.call_count == 2

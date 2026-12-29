@@ -23,7 +23,7 @@ import anthropic
 from dotenv import load_dotenv
 
 from marketsignal.ai.narrative_cache import get_cached_narrative, store_narrative
-from marketsignal.ai.prompts import SYSTEM_PROMPT, build_user_prompt
+from marketsignal.ai.prompts import SYSTEM_PROMPT, build_user_prompt, normalize_depth
 from marketsignal.models import ScoreResult, WhatChanged
 
 MODEL = "claude-opus-4-8"
@@ -123,8 +123,13 @@ def generate_narrative(
     what_changed: WhatChanged | None = None,
     previous_invalidation_conditions: list[str] | None = None,
     previous_claims: list[dict] | None = None,
+    depth: str | None = None,
 ) -> dict:
-    cached = get_cached_narrative(result, previous_invalidation_conditions, previous_claims)
+    # depth only sets how long the bull/bear cases run (see prompts.DEPTH_CASE_LENGTHS)
+    depth = normalize_depth(depth)
+    cached = get_cached_narrative(
+        result, previous_invalidation_conditions, previous_claims, depth
+    )
     if cached is not None:
         return cached
 
@@ -139,7 +144,11 @@ def generate_narrative(
             {
                 "role": "user",
                 "content": build_user_prompt(
-                    result, what_changed, previous_invalidation_conditions, previous_claims
+                    result,
+                    what_changed,
+                    previous_invalidation_conditions,
+                    previous_claims,
+                    depth,
                 ),
             }
         ],
@@ -148,5 +157,5 @@ def generate_narrative(
 
     text = next(block.text for block in response.content if block.type == "text")
     narrative = json.loads(text)
-    store_narrative(result, previous_invalidation_conditions, previous_claims, narrative)
+    store_narrative(result, previous_invalidation_conditions, previous_claims, narrative, depth)
     return narrative

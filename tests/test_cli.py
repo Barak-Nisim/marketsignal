@@ -565,3 +565,12 @@ def test_portfolio_run_unknown_name_returns_error(capsys, monkeypatch, tmp_path)
     captured = capsys.readouterr()
     assert exit_code == 1
     assert "No portfolio named 'Nope'." in captured.err
+
+
+def test_research_rejects_an_unknown_depth():
+    import pytest
+
+    from marketsignal.cli import main
+
+    with pytest.raises(SystemExit):
+        main(["research", "AAPL", "--no-ai", "--depth", "novel"])
