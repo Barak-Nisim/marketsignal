@@ -120,6 +120,7 @@ Opens a small product site at `http://127.0.0.1:8000`:
 ```bash
 pytest      # 35 tests, all mocked at the yfinance and AI boundaries -- no network calls, no cost
 ruff check .
+mypy        # type check; config in pyproject.toml
 ```
 
 ## Status

@@ -15,6 +15,7 @@ fundamental metrics only, never price direction -- see SYSTEM_PROMPT.
 from __future__ import annotations
 
 import json
+from typing import Any
 
 from marketsignal.models import ScoreResult, WhatChanged
 
@@ -53,7 +54,7 @@ def build_payload(
     previous_claims: list[dict] | None = None,
 ) -> dict:
     f = result.financials
-    payload = {
+    payload: dict[str, Any] = {
         "ticker": f.ticker,
         "company_name": f.company_name,
         "sector": f.sector,

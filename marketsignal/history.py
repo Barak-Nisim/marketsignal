@@ -59,7 +59,7 @@ def compute_what_changed(previous: Snapshot, current: Snapshot) -> WhatChanged:
         else None
     )
 
-    category_deltas = {}
+    category_deltas: dict[str, float | None] = {}
     for category_id, current_score in current.category_scores.items():
         previous_score = previous.category_scores.get(category_id)
         if current_score is not None and previous_score is not None:

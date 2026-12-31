@@ -191,8 +191,9 @@ def _run_research(args: argparse.Namespace) -> int:
 
     report = render(result, what_changed=what_changed, ai_narrative=ai_narrative)
 
-    if accuracy_summary and accuracy_summary.judged:
-        pct = accuracy_summary.accuracy_pct
+    # accuracy_pct is None exactly when nothing was judged, so this is the same
+    # guard as checking `.judged`, written so the type checker can see it
+    if accuracy_summary and (pct := accuracy_summary.accuracy_pct) is not None:
         report += (
             f"\n\n## Track record\n\n{accuracy_summary.held_up} of {accuracy_summary.judged} "
             f"judged fundamental claims held up ({pct * 100:.0f}%)"

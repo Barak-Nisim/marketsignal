@@ -139,9 +139,9 @@ def build_portfolio_performance(
         abs_change=end_total - start_total,
         pct_change=_pct_change(start_total, end_total),
         holdings=tuple(ranked),
-        best_performers=tuple(h for h in rankable[:MOVERS_SHOWN] if h.pct_change > 0),
+        best_performers=tuple(h for h in rankable[:MOVERS_SHOWN] if (h.pct_change or 0.0) > 0),
         worst_performers=tuple(
-            h for h in reversed(rankable[-MOVERS_SHOWN:]) if h.pct_change < 0
+            h for h in reversed(rankable[-MOVERS_SHOWN:]) if (h.pct_change or 0.0) < 0
         ),
         up_count=sum(1 for h in holdings if h.abs_change > 0),
         down_count=sum(1 for h in holdings if h.abs_change < 0),

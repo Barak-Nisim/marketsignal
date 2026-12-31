@@ -4,9 +4,9 @@ Local-only by design -- records go to stderr through the standard `logging`
 module and nowhere else; there is no external telemetry, and nothing here
 opens a network connection. Each line carries the method, the path, the
 response status, the duration in milliseconds and the client address. The
-query string and the request body are never logged: tickers, journal notes and
-portfolio holdings are personal research data, so the log says that `/research` was called and
-how it went, not what was in it.
+query string and the request body are never logged: tickers, journal notes
+and portfolio holdings are personal research data, so the log says that
+`/research` was called and how it went, not what was in it.
 
 Static assets log at DEBUG so a page load doesn't bury the form submissions
 in stylesheet and font lines; everything else logs at INFO, a 5xx at ERROR,
