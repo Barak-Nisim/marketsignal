@@ -89,6 +89,39 @@ thresholds:
 
 A caveat worth stating plainly: overriding thresholds changes what your own history means. Past snapshots in `~/.marketsignal/history/` were scored against whatever thresholds were in effect at the time, so the sparkline and the "How past signals performed" table will mix the two after a change. For that reason the defaults, not your overrides, stay the documented baseline.
 
+## Sector-relative signal
+
+The overall signal above uses one set of cutoffs for every company. A 25% gross margin scores the same for a software company, where it's poor, and a grocer, where it's strong. The **sector-relative signal** is the same data scored a second time, with each metric's cutoffs moved toward what is typical for the ticker's sector. It's shown next to the overall signal on the report, in the Markdown output and in the JSON export (`sector_relative`). It never replaces the overall signal and is never written to history, the thesis history, the track record or the portfolio aggregates, since all of those trend the overall signal over time. The AI thesis doesn't see it.
+
+**How a metric's cutoffs move,** given its sector median S and the market baseline M below (implemented in `sector_scoring.py`):
+
+- **Valuation multiples, margins, ROE, Debt / Equity and Current ratio** are multiplied by S / M, clamped to between 0.5x and 2x. A sector whose typical P/E is 1.4x the market's gets P/E cutoffs 1.4x as lenient; a sector with typical margins 1.5x the market's has to clear margin cutoffs 1.5x as high.
+- **Revenue and earnings growth** are shifted by S - M instead, because their cutoffs include 0 and no multiplier can move it. Growing two points faster than sector peers is the honest comparison for a rate anyway.
+- **Momentum** is never adjusted. It measures a stock against its own price history, which is already relative.
+- A metric with no sector median (shown as -- below) keeps its market-wide cutoffs. The gaps are deliberate: a bank's gross margin, leverage and liquidity ratios don't read the way they do for an operating company.
+- A ticker with no sector, or a sector not listed here (typical for ETFs), gets no sector-relative signal at all ("n/a"), not a guessed one.
+
+Any `scoring_overrides.yaml` cutoffs are adjusted the same way, so an override applies to both signals.
+
+Valuation medians are the table in `sector_benchmarks.py` that also drives the "vs. sector median" note under the valuation metrics; the market baseline for those is a P/E of 20, P/B of 3.5, P/S of 2.5 and PEG of 1.8. The other medians:
+
+| Sector | Revenue growth | Earnings growth | Gross margin | Operating margin | ROE | Debt / Equity | Current ratio |
+|---|---|---|---|---|---|---|---|
+| *Market baseline* | 6% | 8% | 40% | 15% | 15% | 80 | 1.5 |
+| Technology | 10% | 12% | 60% | 25% | 25% | 50 | 2 |
+| Healthcare | 7% | 8% | 55% | 15% | 15% | 60 | 2 |
+| Financial Services | 5% | 7% | -- | 30% | 11% | -- | -- |
+| Consumer Cyclical | 6% | 8% | 38% | 10% | 18% | 90 | 1.4 |
+| Consumer Defensive | 4% | 6% | 33% | 10% | 20% | 90 | 1 |
+| Industrials | 5% | 8% | 32% | 12% | 18% | 90 | 1.4 |
+| Energy | 2% | 3% | 35% | 15% | 15% | 50 | 1.3 |
+| Utilities | 3% | 5% | 40% | 20% | 10% | 150 | 0.8 |
+| Real Estate | 5% | 4% | 60% | 30% | 7% | 120 | 1.2 |
+| Basic Materials | 3% | 4% | 28% | 13% | 13% | 55 | 1.8 |
+| Communication Services | 7% | 10% | 55% | 20% | 15% | 80 | 1.3 |
+
+Like the threshold bands, these are approximate, hand-curated reference points, not a live feed, and they will drift from the real market and need periodic review. `tests/test_sector_scoring.py` parses this table and checks it against the code, so the two can't silently disagree.
+
 ## What the AI layer does and doesn't do
 
 The AI narrator (`ai/narrator.py`) receives the fully-computed `ScoreResult` (and the `WhatChanged` diff, if one exists) as structured JSON and is explicitly instructed to write a bull case, a bear case, a confidence level, catalysts to watch, risk factors, and what would change the reader's mind, not to recompute or second-guess the scores, and not to issue a Buy, Hold, or Sell recommendation. Every catalyst and risk factor is tagged with a `claim_type` (Fact, Inference, or Opinion) and a `based_on` field naming the specific category or metric it's traceable to, so the reader can judge how much weight to give each claim rather than treating all AI output as equally certain. If a threshold above seems wrong for a given ticker, the fix is in this table (or, for your own copy, in the override file described above), not in the AI layer.

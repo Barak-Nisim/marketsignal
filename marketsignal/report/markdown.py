@@ -7,6 +7,7 @@ from marketsignal.comparison import TickerComparison
 from marketsignal.models import ScoreResult, WhatChanged
 from marketsignal.scoring import SIGNAL_LEVELS, tier_for_score
 from marketsignal.sector_benchmarks import build_valuation_sector_view
+from marketsignal.sector_scoring import score_sector_relative
 
 PERCENT_METRICS = {
     "revenue_growth",
@@ -49,6 +50,14 @@ def render(
     lines.append(f"**As of:** {f.as_of}  ")
     if result.overall_score is not None:
         lines.append(f"**Overall Signal:** {result.overall_score:.2f} / 4.0 ({result.tier})")
+        sector_relative = score_sector_relative(f)
+        if sector_relative and sector_relative.result.overall_score is not None:
+            sr = sector_relative.result
+            lines[-1] += "  "  # Markdown hard line break, so this doesn't join the line above
+            lines.append(
+                f"**Sector-relative signal:** {sr.overall_score:.2f} / 4.0 ({sr.tier}) "
+                f"vs. {sector_relative.sector} norms -- same data, cutoffs adjusted for the sector"
+            )
     else:
         lines.append("**Overall Signal:** insufficient data")
     if result.threshold_overrides:

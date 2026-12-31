@@ -16,6 +16,7 @@ import json
 
 from marketsignal.models import ScoreResult
 from marketsignal.sector_benchmarks import SectorComparison
+from marketsignal.sector_scoring import SectorRelativeScore
 
 CSV_FIELDS = [
     "ticker",
@@ -62,10 +63,13 @@ def render_csv(result: ScoreResult) -> str:
 
 
 def render_json(
-    result: ScoreResult, sector_comparisons: tuple[SectorComparison, ...] = ()
+    result: ScoreResult,
+    sector_comparisons: tuple[SectorComparison, ...] = (),
+    sector_relative: SectorRelativeScore | None = None,
 ) -> str:
     """The full deterministic result as JSON: every category, every metric
-    within it, and any sector-relative valuation comparisons."""
+    within it, any sector-relative valuation comparisons, and the
+    sector-relative signal (null when the ticker has no sector benchmark)."""
     f = result.financials
     payload = {
         "ticker": f.ticker,
@@ -103,5 +107,18 @@ def render_json(
             }
             for c in sector_comparisons
         ],
+        "sector_relative": (
+            {
+                "sector": sector_relative.sector,
+                "overall_score": sector_relative.result.overall_score,
+                "tier": sector_relative.result.tier,
+                "category_scores": {
+                    c.id: c.score for c in sector_relative.result.category_scores
+                },
+                "adjusted_metrics": list(sector_relative.adjusted_metrics),
+            }
+            if sector_relative
+            else None
+        ),
     }
     return json.dumps(payload, indent=2)

@@ -31,6 +31,15 @@
         insufficient data
       {% endif %}
     </dd>
+    <dt>Sector-relative signal</dt>
+    <dd>
+      {% if sector_relative and sector_relative.result.overall_score is not none %}
+        {{ "%.2f"|format(sector_relative.result.overall_score) }} / 4.0 ({{ sector_relative.result.tier }}) vs. {{ sector_relative.sector }} norms
+        {{ macros.info_tip("The same data scored again with each metric's cutoffs moved toward what is typical for this sector: a P/E that is normal for software isn't penalized like an expensive bank. Momentum is never adjusted. Shown alongside the overall signal, never instead of it, and not tracked in history. The sector norms are approximate reference points, not live data.") }}
+      {% else %}
+        n/a <span class="hint">(no sector benchmark for this ticker{% if not result.financials.sector %}, typical for ETFs{% endif %})</span>
+      {% endif %}
+    </dd>
     {# so a user who wrote scoring_overrides.yaml can see it was actually picked up #}
     {% if result.threshold_overrides %}
     <dt>Non-default thresholds</dt>
@@ -172,6 +181,7 @@
         <th scope="col" role="columnheader">Category</th>
         <th scope="col" role="columnheader">Score</th>
         <th scope="col" role="columnheader">Signal</th>
+        {% if sector_relative %}<th scope="col" role="columnheader">vs. sector</th>{% endif %}
       </tr>
     </thead>
     <tbody role="rowgroup">
@@ -184,6 +194,10 @@
         {% else %}
         <td role="cell" data-label="Score">n/a</td>
         <td role="cell" data-label="Signal">No data available</td>
+        {% endif %}
+        {% if sector_relative %}
+        {% set sector_score = sector_category_scores.get(category.id) %}
+        <td role="cell" data-label="vs. sector">{% if sector_score is not none %}{{ "%.2f"|format(sector_score) }} ({{ tier_for_score(sector_score) }}){% else %}n/a{% endif %}</td>
         {% endif %}
       </tr>
       {% endfor %}

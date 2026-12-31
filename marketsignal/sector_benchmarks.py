@@ -105,6 +105,132 @@ SECTOR_VALUATION_BENCHMARKS: dict[str, dict[str, float]] = {
     },
 }
 
+# Approximate sector medians for the non-valuation, non-momentum metrics,
+# used only by sector_scoring.py's sector-relative signal. Same caveats as
+# the valuation table above: illustrative reference points, hand-curated,
+# not live data. Units match RawFinancials (fractions for margins, returns
+# and growth; debt_to_equity as yfinance's percentage, so 80 means 0.8x).
+# A metric left out of a sector is deliberate -- it doesn't read the same
+# way there (banks have no meaningful gross margin, and their leverage and
+# liquidity ratios are structural, not a health signal), so that metric
+# keeps its market-wide cutoffs.
+SECTOR_FUNDAMENTAL_BENCHMARKS: dict[str, dict[str, float]] = {
+    "Technology": {
+        "revenue_growth": 0.10,
+        "earnings_growth": 0.12,
+        "gross_margin": 0.60,
+        "operating_margin": 0.25,
+        "return_on_equity": 0.25,
+        "debt_to_equity": 50.0,
+        "current_ratio": 2.0,
+    },
+    "Healthcare": {
+        "revenue_growth": 0.07,
+        "earnings_growth": 0.08,
+        "gross_margin": 0.55,
+        "operating_margin": 0.15,
+        "return_on_equity": 0.15,
+        "debt_to_equity": 60.0,
+        "current_ratio": 2.0,
+    },
+    "Financial Services": {
+        "revenue_growth": 0.05,
+        "earnings_growth": 0.07,
+        "operating_margin": 0.30,
+        "return_on_equity": 0.11,
+    },
+    "Consumer Cyclical": {
+        "revenue_growth": 0.06,
+        "earnings_growth": 0.08,
+        "gross_margin": 0.38,
+        "operating_margin": 0.10,
+        "return_on_equity": 0.18,
+        "debt_to_equity": 90.0,
+        "current_ratio": 1.4,
+    },
+    "Consumer Defensive": {
+        "revenue_growth": 0.04,
+        "earnings_growth": 0.06,
+        "gross_margin": 0.33,
+        "operating_margin": 0.10,
+        "return_on_equity": 0.20,
+        "debt_to_equity": 90.0,
+        "current_ratio": 1.0,
+    },
+    "Industrials": {
+        "revenue_growth": 0.05,
+        "earnings_growth": 0.08,
+        "gross_margin": 0.32,
+        "operating_margin": 0.12,
+        "return_on_equity": 0.18,
+        "debt_to_equity": 90.0,
+        "current_ratio": 1.4,
+    },
+    "Energy": {
+        "revenue_growth": 0.02,
+        "earnings_growth": 0.03,
+        "gross_margin": 0.35,
+        "operating_margin": 0.15,
+        "return_on_equity": 0.15,
+        "debt_to_equity": 50.0,
+        "current_ratio": 1.3,
+    },
+    "Utilities": {
+        "revenue_growth": 0.03,
+        "earnings_growth": 0.05,
+        "gross_margin": 0.40,
+        "operating_margin": 0.20,
+        "return_on_equity": 0.10,
+        "debt_to_equity": 150.0,
+        "current_ratio": 0.8,
+    },
+    "Real Estate": {
+        "revenue_growth": 0.05,
+        "earnings_growth": 0.04,
+        "gross_margin": 0.60,
+        "operating_margin": 0.30,
+        "return_on_equity": 0.07,
+        "debt_to_equity": 120.0,
+        "current_ratio": 1.2,
+    },
+    "Basic Materials": {
+        "revenue_growth": 0.03,
+        "earnings_growth": 0.04,
+        "gross_margin": 0.28,
+        "operating_margin": 0.13,
+        "return_on_equity": 0.13,
+        "debt_to_equity": 55.0,
+        "current_ratio": 1.8,
+    },
+    "Communication Services": {
+        "revenue_growth": 0.07,
+        "earnings_growth": 0.10,
+        "gross_margin": 0.55,
+        "operating_margin": 0.20,
+        "return_on_equity": 0.15,
+        "debt_to_equity": 80.0,
+        "current_ratio": 1.3,
+    },
+}
+
+# What a typical US large-cap looks like on each benchmarked metric: the
+# implicit reference the market-wide cutoffs in scoring_config.py are built
+# around. sector_scoring.py moves a metric's cutoffs by how far its sector
+# median sits from this baseline. Illustrative, like the tables above.
+MARKET_BASELINE: dict[str, float] = {
+    "trailing_pe": 20.0,
+    "price_to_book": 3.5,
+    "price_to_sales": 2.5,
+    "peg_ratio": 1.8,
+    "revenue_growth": 0.06,
+    "earnings_growth": 0.08,
+    "gross_margin": 0.40,
+    "operating_margin": 0.15,
+    "return_on_equity": 0.15,
+    "debt_to_equity": 80.0,
+    "current_ratio": 1.5,
+}
+
 VALUATION_METRIC_KEYS = ("trailing_pe", "price_to_book", "price_to_sales", "peg_ratio")
 
 _VALUATION_LABELS = {

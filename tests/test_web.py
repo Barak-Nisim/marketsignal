@@ -896,3 +896,56 @@ def test_research_passes_the_chosen_depth_to_the_narrator(
 
     depths = [call.kwargs["depth"] for call in mock_narrate.call_args_list]
     assert depths == ["deep", "standard"]
+
+
+# ---------- Sector-relative signal ----------
+
+
+@patch("marketsignal.web.app.fetch_raw_financials")
+def test_research_shows_the_sector_relative_signal(mock_fetch, monkeypatch, tmp_path):
+    monkeypatch.setenv("MARKETSIGNAL_HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setenv("MARKETSIGNAL_FAVORITES_DIR", str(tmp_path / "favorites"))
+    mock_fetch.return_value = FAKE_FINANCIALS
+
+    response = client.post("/research", data={"ticker": "AAPL"})
+
+    assert "<dt>Sector-relative signal</dt>" in response.text
+    assert "vs. Technology norms" in response.text
+    assert 'data-label="vs. sector"' in response.text
+
+
+@patch("marketsignal.web.app.fetch_raw_financials")
+def test_research_shows_na_for_a_ticker_without_a_sector(mock_fetch, monkeypatch, tmp_path):
+    monkeypatch.setenv("MARKETSIGNAL_HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setenv("MARKETSIGNAL_FAVORITES_DIR", str(tmp_path / "favorites"))
+    mock_fetch.return_value = replace(FAKE_FINANCIALS, ticker="SPY", sector=None)
+
+    response = client.post("/research", data={"ticker": "SPY"})
+
+    assert "typical for ETFs" in response.text
+    assert 'data-label="vs. sector"' not in response.text
+
+
+@patch("marketsignal.web.app.fetch_raw_financials")
+def test_export_json_includes_the_sector_relative_signal(mock_fetch, monkeypatch, tmp_path):
+    monkeypatch.setenv("MARKETSIGNAL_HISTORY_DIR", str(tmp_path / "history"))
+    mock_fetch.return_value = FAKE_FINANCIALS
+
+    payload = json.loads(client.get("/export/AAPL?format=json").text)
+
+    assert payload["sector_relative"]["sector"] == "Technology"
+
+
+@patch("marketsignal.web.app.fetch_raw_financials")
+def test_history_still_records_the_absolute_score_only(mock_fetch, monkeypatch, tmp_path):
+    from marketsignal.history import load_history
+    from marketsignal.scoring import score_financials
+
+    monkeypatch.setenv("MARKETSIGNAL_HISTORY_DIR", str(tmp_path / "history"))
+    monkeypatch.setenv("MARKETSIGNAL_FAVORITES_DIR", str(tmp_path / "favorites"))
+    mock_fetch.return_value = FAKE_FINANCIALS
+
+    client.post("/research", data={"ticker": "AAPL"})
+
+    (snapshot,) = load_history("AAPL")
+    assert snapshot.overall_score == score_financials(FAKE_FINANCIALS).overall_score

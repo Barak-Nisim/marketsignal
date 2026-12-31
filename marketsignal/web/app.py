@@ -56,6 +56,7 @@ from marketsignal.report.export import render_csv, render_json
 from marketsignal.report.markdown import format_value
 from marketsignal.scoring import score_financials, signal_bucket, tier_for_score
 from marketsignal.sector_benchmarks import build_valuation_sector_view
+from marketsignal.sector_scoring import score_sector_relative
 from marketsignal.thesis_history import (
     load_thesis_history,
     previous_claims,
@@ -251,6 +252,7 @@ def research(
     outcomes = compute_outcomes(full_history, financials.current_price)
     price_ranges = build_price_ranges(fetch_price_history(financials.ticker))
     sector_comparisons = build_valuation_sector_view(financials)
+    sector_relative = score_sector_relative(financials)
 
     return templates.TemplateResponse(
         request,
@@ -271,6 +273,12 @@ def research(
             "journal_entries": load_journal(financials.ticker),
             "price_ranges": price_ranges,
             "sector_comparisons": sector_comparisons,
+            "sector_relative": sector_relative,
+            "sector_category_scores": (
+                {c.id: c.score for c in sector_relative.result.category_scores}
+                if sector_relative
+                else {}
+            ),
         },
     )
 
@@ -289,7 +297,9 @@ def export_report(ticker: str, format: str = "csv"):
     result = score_financials(financials)
 
     if format == "json":
-        body = render_json(result, build_valuation_sector_view(financials))
+        body = render_json(
+            result, build_valuation_sector_view(financials), score_sector_relative(financials)
+        )
         media_type = "application/json"
     else:
         body = render_csv(result)

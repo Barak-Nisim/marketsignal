@@ -45,6 +45,7 @@ from marketsignal.scoring_config import (
     override_path,
 )
 from marketsignal.sector_benchmarks import build_valuation_sector_view
+from marketsignal.sector_scoring import score_sector_relative
 from marketsignal.thesis_history import (
     load_thesis_history,
     previous_claims,
@@ -166,7 +167,11 @@ def _run_research(args: argparse.Namespace) -> int:
         body = (
             render_csv(result)
             if args.format == "csv"
-            else render_json(result, build_valuation_sector_view(financials))
+            else render_json(
+                result,
+                build_valuation_sector_view(financials),
+                score_sector_relative(financials),
+            )
         )
         if args.output:
             Path(args.output).write_text(body, encoding="utf-8")

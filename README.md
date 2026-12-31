@@ -83,6 +83,10 @@ schtasks /create /tn MarketSignalWatchlist /tr "marketsignal portfolio run Watch
 
 Browse the results later on `/app` -- these runs feed the same history, sparklines, and outcome tracking as any other research run.
 
+### Sector-relative signal
+
+Each report also shows a **sector-relative signal**: the same data scored again with the cutoffs moved toward what's typical for the ticker's sector, so a P/E that's normal for software isn't penalized like an expensive bank. It sits next to the overall signal, never replaces it, and isn't tracked in history. Tickers without a recognized sector (most ETFs) show n/a. The rules and sector norms are in [`docs/scoring_methodology.md`](docs/scoring_methodology.md#sector-relative-signal).
+
 ### Tuning the thresholds
 
 The 0-4 cutoffs are documented defaults, not universal truths. Override any of them in `~/.marketsignal/scoring_overrides.yaml` -- four cutoffs per metric, for scores 4, 3, 2 and 1:
